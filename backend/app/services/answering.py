@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from app.core.config import settings
 from app.core.errors import VidMentorError
 from app.services.embeddings import get_embeddings
+from app.services.llm import generate_answer
 from app.services.rag import Source, build_context, parse_citations
 from app.services.vector_store import VectorStore
 
@@ -37,12 +38,14 @@ def build_user_prompt(question: str, context: str) -> str:
 def answer_question(
     video_id: str,
     question: str,
-    llm_fn: Callable[[str, str], str],  # (system_prompt, user_prompt) -> answer
+    llm_fn: Callable[[str, str], str] | None = None, # (system_prompt, user_prompt) -> answer
     k: int = 6,
     store: VectorStore | None = None,
     embed_query_fn: Callable[[str], list[float]] | None = None,
 ) -> Answer:
     """Answer a question about an indexed video, with sources."""
+    if llm_fn is None:
+        llm_fn = generate_answer
     if store is None:
         store = VectorStore()
 
