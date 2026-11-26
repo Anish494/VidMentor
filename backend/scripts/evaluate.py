@@ -1,10 +1,18 @@
 import re
 import time
 
-from app.services.answering import answer_question
+from app.services.answering import Turn, answer_question
 
 VIDEO_ID = "Gfr50f6ZBvo"
 NOT_FOUND = "i couldn't find"
+
+ALPHAFOLD_HISTORY = [
+    Turn(
+        question="What does the video say about AlphaFold?",
+        answer="AlphaFold 2 can predict a protein's 3D structure in seconds. "
+        "Experimentally it took a PhD student their whole PhD for one protein.",
+    )
+]
 
 # (kind, question, (earliest, latest) start second of a good citation, or None)
 CASES = [
@@ -15,6 +23,9 @@ CASES = [
     ("partial", "In what year will AGI arrive?", None),
     ("off_topic", "How do I bake sourdough bread?", None),
     ("off_topic", "What is the capital of France?", None),
+    ("answer", "How long did the experimental way take?", (2400, 2540), ALPHAFOLD_HISTORY),
+    ("answer", "And how many proteins did it predict over Christmas?", (2400, 2540), ALPHAFOLD_HISTORY),
+    ("off_topic", "What is the capital of France?", None, ALPHAFOLD_HISTORY),
 ]
 
 
@@ -45,8 +56,9 @@ def find_problems(kind, window, answer) -> list[str]:
 
 def main() -> None:
     passed = 0
-    for number, (kind, question, window) in enumerate(CASES, start=1):
-        answer = answer_question(VIDEO_ID, question)
+    for number, (kind, question, window, *rest) in enumerate(CASES, start=1):
+        history = rest[0] if rest else None 
+        answer = answer_question(VIDEO_ID, question, history=history)
         problems = find_problems(kind, window, answer)
         passed += not problems
 
