@@ -1,0 +1,17 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Secrets
+.env
+
+# Generated data (rebuildable)
+data/
+chroma_db/
+*.sqlite3
+*.db
+
+# Editor / OS
+.vscode/
+.DS_Store
