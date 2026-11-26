@@ -1,0 +1,10 @@
+body { width: 380px; padding: 12px; font: 14px/1.4 system-ui, sans-serif; }
+h1 { font-size: 16px; margin: 0 0 8px; }
+button { padding: 6px 12px; cursor: pointer; }
+textarea { width: 100%; box-sizing: border-box; margin-bottom: 6px; }
+#message { color: #555; margin: 4px 0 8px; }
+#message.error { color: #b00020; }
+#answer { white-space: pre-wrap; margin-top: 10px; }
+#sources { padding-left: 0; list-style: none; font-size: 12px; margin-top: 10px; }
+#sources li { margin-bottom: 6px; }
+.cite { font-size: 12px; }
