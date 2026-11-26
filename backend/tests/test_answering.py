@@ -4,7 +4,7 @@ import chromadb
 import pytest
 
 from app.core.config import settings
-from app.services.answering import VideoNotReadyError, answer_question
+from app.services.answering import Turn, VideoNotReadyError, answer_question
 from app.services.chunking import Chunk
 from app.services.vector_store import VectorStore
 
@@ -79,5 +79,100 @@ def test_different_embedding_model_fails_before_any_api_call(store):
     with pytest.raises(VideoNotReadyError):
         answer_question(
             "vidA", "anything", llm_fn=must_not_be_called,
+            store=store, embed_query_fn=must_not_be_called,
+        )
+
+
+ALPHAFOLD_TURN = Turn(
+    question="What is AlphaFold?",
+    answer="It predicts protein structures [1].",
+)
+
+
+def test_follow_up_is_rewritten_before_searching(store):
+    add_one_chunk(store, settings.embedding_model)
+    embedded = []
+    seen = {}
+
+    def spy_embed(text):
+        embedded.append(text)
+        return [1.0, 0.0, 0.0]
+
+    def spy_llm(system, user):
+        seen["user"] = user
+        return "ok"
+
+    answer_question(
+        "vidA",
+        "Why is that important?",
+        history=[ALPHAFOLD_TURN],
+        llm_fn=spy_llm,
+        rewrite_fn=lambda system, user: "Why is protein structure prediction important?",
+        store=store,
+        embed_query_fn=spy_embed,
+    )
+    assert embedded == ["Why is protein structure prediction important?"]
+    assert "Question: Why is protein structure prediction important?" in seen["user"]
+
+
+def test_rewrite_prompt_has_the_chat_without_citation_numbers(store):
+    add_one_chunk(store, settings.embedding_model)
+    seen = {}
+
+    def spy_rewrite(system, user):
+        seen["user"] = user
+        return "Why is that important?"
+
+    answer_question(
+        "vidA",
+        "Why is that important?",
+        history=[ALPHAFOLD_TURN],
+        llm_fn=lambda system, user: "ok",
+        rewrite_fn=spy_rewrite,
+        store=store,
+        embed_query_fn=fake_embed,
+    )
+    assert "What is AlphaFold?" in seen["user"]
+    assert "Latest question: Why is that important?" in seen["user"]
+    assert "[1]" not in seen["user"]
+
+
+def test_blank_rewrite_falls_back_to_the_original_question(store):
+    add_one_chunk(store, settings.embedding_model)
+    embedded = []
+
+    def spy_embed(text):
+        embedded.append(text)
+        return [1.0, 0.0, 0.0]
+
+    answer_question(
+        "vidA",
+        "Why is that important?",
+        history=[ALPHAFOLD_TURN],
+        llm_fn=lambda system, user: "ok",
+        rewrite_fn=lambda system, user: "   ",
+        store=store,
+        embed_query_fn=spy_embed,
+    )
+    assert embedded == ["Why is that important?"]
+
+
+def test_no_history_means_no_rewrite_call(store):
+    add_one_chunk(store, settings.embedding_model)
+    answer_question(
+        "vidA",
+        "What is AlphaFold?",
+        llm_fn=lambda system, user: "ok",
+        rewrite_fn=must_not_be_called,
+        store=store,
+        embed_query_fn=fake_embed,
+    )
+
+
+def test_unready_video_fails_before_the_rewrite_call(store):
+    with pytest.raises(VideoNotReadyError):
+        answer_question(
+            "vidA", "Why?", history=[ALPHAFOLD_TURN],
+            llm_fn=must_not_be_called, rewrite_fn=must_not_be_called,
             store=store, embed_query_fn=must_not_be_called,
         )

@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 from app.core.errors import InvalidVideoError, TranscriptUnavailableError
 from app.services import jobs
-from app.services.answering import Answer, VideoNotReadyError, answer_question
+from app.services.answering import Answer,  Turn ,VideoNotReadyError, answer_question
 from app.services.jobs import IndexJob
 from app.services.transcript import extract_video_id
 
@@ -16,9 +16,9 @@ class IndexRequest(BaseModel):
     url: str
     force: bool = False
 
-
 class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=500)
+    history: list[Turn] = Field(default_factory=list, max_length=6)
 
 
 @contextmanager
@@ -57,4 +57,6 @@ def status(video_id: str) -> IndexJob:
 @router.post("/{video_id}/ask", response_model=Answer)
 def ask(video_id: str, request: AskRequest) -> Answer:
     with http_errors():
-        return answer_question(extract_video_id(video_id), request.question)
+        return answer_question(
+            extract_video_id(video_id), request.question, history=request.history
+        )

@@ -78,15 +78,14 @@ def test_ask_returns_the_answer(client, monkeypatch):
     monkeypatch.setattr(
         videos,
         "answer_question",
-        lambda video_id, question: Answer(text="An answer.", sources=[]),
-    )
+        lambda video_id, question, history=None: Answer(text="An answer.", sources=[]),    )
     response = client.post("/videos/Gfr50f6ZBvo/ask", json={"question": "What?"})
     assert response.status_code == 200
     assert response.json() == {"text": "An answer.", "sources": []}
 
 
 def test_ask_about_an_unready_video_is_409(client, monkeypatch):
-    def not_ready(video_id, question):
+    def not_ready(video_id, question, history = None):
         raise VideoNotReadyError("not ready")
 
     monkeypatch.setattr(videos, "answer_question", not_ready)
@@ -97,4 +96,32 @@ def test_ask_about_an_unready_video_is_409(client, monkeypatch):
 def test_ask_rejects_an_empty_question(client, monkeypatch):
     monkeypatch.setattr(videos, "answer_question", must_not_be_called)
     response = client.post("/videos/Gfr50f6ZBvo/ask", json={"question": ""})
+    assert response.status_code == 422
+
+
+def test_ask_passes_history_to_the_answer_function(client, monkeypatch):
+    seen = {}
+
+    def fake_answer(video_id, question, history=None):
+        seen["history"] = history
+        return Answer(text="ok", sources=[])
+
+    monkeypatch.setattr(videos, "answer_question", fake_answer)
+    response = client.post(
+        "/videos/Gfr50f6ZBvo/ask",
+        json={
+            "question": "Why?",
+            "history": [{"question": "What is AlphaFold?", "answer": "It predicts structures."}],
+        },
+    )
+    assert response.status_code == 200
+    assert seen["history"][0].question == "What is AlphaFold?"
+
+
+def test_ask_rejects_too_much_history(client, monkeypatch):
+    monkeypatch.setattr(videos, "answer_question", must_not_be_called)
+    turn = {"question": "q", "answer": "a"}
+    response = client.post(
+        "/videos/Gfr50f6ZBvo/ask", json={"question": "Why?", "history": [turn] * 7}
+    )
     assert response.status_code == 422
