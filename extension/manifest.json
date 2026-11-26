@@ -1,9 +1,11 @@
 {
   "manifest_version": 3,
   "name": "VidMentor",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Ask questions about the YouTube video you're watching.",
-  "action": { "default_popup": "popup.html" },
-  "permissions": ["activeTab"],
-  "host_permissions": ["http://127.0.0.1:8000/*"]
+  "action": { "default_title": "Open VidMentor" },
+  "background": { "service_worker": "background.js" },
+  "side_panel": { "default_path": "popup.html" },
+  "permissions": ["scripting", "sidePanel", "storage"],
+  "host_permissions": ["http://127.0.0.1:8000/*", "https://www.youtube.com/*"]
 }

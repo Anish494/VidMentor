@@ -5,19 +5,19 @@
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
-    <h1>VidMentor</h1>
-    <p id="message"></p>
+    <header>
+      <h1>VidMentor</h1>
+      <p id="message"></p>
+      <button id="index-btn" hidden>Index this video</button>
+    </header>
 
-    <button id="index-btn" hidden>Index this video</button>
+    <main id="chat"></main>
 
-    <div id="ask-section" hidden>
-      <textarea id="question" rows="3" maxlength="500"
+    <footer id="ask-section" hidden>
+      <textarea id="question" rows="2" maxlength="500"
         placeholder="Ask about this video…"></textarea>
-      <button id="ask-btn">Ask</button>
-    </div>
-
-    <div id="answer"></div>
-    <ul id="sources"></ul>
+      <button id="ask-btn">Send</button>
+    </footer>
 
     <script src="popup.js"></script>
   </body>

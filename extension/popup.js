@@ -1,14 +1,15 @@
 const API = "http://127.0.0.1:8000";
+const MAX_TURNS = 50;
 
 const messageEl = document.getElementById("message");
 const indexBtn = document.getElementById("index-btn");
 const askSection = document.getElementById("ask-section");
 const questionEl = document.getElementById("question");
 const askBtn = document.getElementById("ask-btn");
-const answerEl = document.getElementById("answer");
-const sourcesEl = document.getElementById("sources");
+const chatEl = document.getElementById("chat");
 
 let videoId = null;
+let tabId = null;
 let pollTimer = null;
 
 function setMessage(text, isError = false) {
@@ -41,6 +42,38 @@ function videoLink(start) {
   return `https://www.youtube.com/watch?v=${videoId}&t=${Math.floor(start)}s`;
 }
 
+// Jump the video in the current tab. Returns true if it worked.
+async function seekTo(seconds) {
+  try {
+    const [result] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: (t) => {
+        const video = document.querySelector("video");
+        if (!video) return false;
+        video.currentTime = t;
+        video.play();
+        return true;
+      },
+      args: [seconds],
+    });
+    return result.result === true;
+  } catch {
+    return false;
+  }
+}
+
+// Make a link seek in place; Ctrl/Cmd/Shift-click or a failure opens a new tab.
+function wireSeek(link, start) {
+  link.href = videoLink(start);
+  link.target = "_blank";
+  link.addEventListener("click", async (event) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    const ok = await seekTo(start);
+    if (!ok) window.open(link.href, "_blank");
+  });
+}
+
 // Calls the API. Returns { status, data }. Throws a readable Error if unreachable.
 async function api(path, options) {
   let response;
@@ -53,6 +86,8 @@ async function api(path, options) {
   return { status: response.status, data };
 }
 
+// ---------- indexing ----------
+
 function showJob(job) {
   clearInterval(pollTimer);
   if (job.state === "running") {
@@ -60,7 +95,7 @@ function showJob(job) {
     indexBtn.hidden = true;
     pollTimer = setInterval(checkStatus, 2000);
   } else if (job.state === "done") {
-    setMessage("Ready. Ask a question.");
+    setMessage("");
     indexBtn.hidden = true;
     askSection.hidden = false;
   } else {
@@ -106,10 +141,32 @@ async function startIndexing() {
   }
 }
 
-// Writes the answer as text, turning [n] markers into links to that source.
-function renderAnswer(answer) {
-  answerEl.textContent = "";
-  sourcesEl.textContent = "";
+// ---------- chat bubbles ----------
+
+function scrollToBottom(smooth = false) {
+  chatEl.scrollTo({ top: chatEl.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+}
+
+function addUserBubble(text) {
+  const bubble = document.createElement("div");
+  bubble.className = "msg me";
+  bubble.textContent = text;
+  chatEl.appendChild(bubble);
+  return bubble;
+}
+
+function addTypingBubble() {
+  const bubble = document.createElement("div");
+  bubble.className = "msg bot typing";
+  bubble.textContent = "Thinking…";
+  chatEl.appendChild(bubble);
+  return bubble;
+}
+
+// Answer text with [n] markers turned into seek links, plus a row of source chips.
+function addAnswerBubble(answer) {
+  const bubble = document.createElement("div");
+  bubble.className = "msg bot";
   const byNumber = new Map(answer.sources.map((s) => [s.number, s]));
 
   answer.text.split(/(\[\d+\])/).forEach((part) => {
@@ -118,62 +175,141 @@ function renderAnswer(answer) {
     if (source) {
       const link = document.createElement("a");
       link.className = "cite";
-      link.href = videoLink(source.start);
-      link.target = "_blank";
+      wireSeek(link, source.start);
       link.textContent = part;
-      answerEl.appendChild(link);
+      bubble.appendChild(link);
     } else {
-      answerEl.appendChild(document.createTextNode(part));
+      bubble.appendChild(document.createTextNode(part));
     }
   });
+  chatEl.appendChild(bubble);
 
-  answer.sources.forEach((source) => {
-    const item = document.createElement("li");
-    const link = document.createElement("a");
-    link.href = videoLink(source.start);
-    link.target = "_blank";
-    link.textContent = `[${source.number}] ${formatTime(source.start)}–${formatTime(source.end)}`;
-    item.appendChild(link);
-    sourcesEl.appendChild(item);
+  if (answer.sources.length > 0) {
+    const chips = document.createElement("div");
+    chips.className = "chips";
+    answer.sources.forEach((source) => {
+      const chip = document.createElement("a");
+      chip.className = "chip";
+      wireSeek(chip, source.start);
+      chip.textContent = `[${source.number}] ${formatTime(source.start)}`;
+      chips.appendChild(chip);
+    });
+    chatEl.appendChild(chips);
+  }
+}
+
+// ---------- saved history ----------
+
+async function loadHistory(id) {
+  const key = `chat:${id}`;
+  return (await chrome.storage.local.get(key))[key] || [];
+}
+
+async function saveTurn(id, question, answer) {
+  const history = await loadHistory(id);
+  history.push({ question, answer });
+  await chrome.storage.local.set({ [`chat:${id}`]: history.slice(-MAX_TURNS) });
+}
+
+async function restoreSaved() {
+  const history = await loadHistory(videoId);
+  history.forEach((turn) => {
+    addUserBubble(turn.question);
+    addAnswerBubble(turn.answer);
   });
+  scrollToBottom();
+}
+
+// ---------- asking ----------
+
+function resizeInput() {
+  questionEl.style.height = "auto";
+  questionEl.style.height = `${Math.min(questionEl.scrollHeight, 100)}px`;
 }
 
 async function ask() {
   const question = questionEl.value.trim();
-  if (!question) return;
+  if (!question || askBtn.disabled) return;
+  const askedAbout = videoId;
+
+  const userBubble = addUserBubble(question);
+  const typingBubble = addTypingBubble();
+  questionEl.value = "";
+  resizeInput();
   askBtn.disabled = true;
-  setMessage("Thinking…");
+  scrollToBottom(true);
+
   try {
-    const { status, data } = await api(`/videos/${videoId}/ask`, {
+    const { status, data } = await api(`/videos/${askedAbout}/ask`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question }),
     });
+    if (askedAbout !== videoId) return; // you switched videos meanwhile
+    typingBubble.remove();
     if (status === 200) {
-      setMessage("");
-      renderAnswer(data);
+      addAnswerBubble(data);
+      await saveTurn(askedAbout, question, data);
+      scrollToBottom(true);
     } else {
+      userBubble.remove();
+      questionEl.value = question;
+      resizeInput();
       const detail = Array.isArray(data.detail) ? "Invalid question." : data.detail;
       setMessage(detail || "Something went wrong.", true);
     }
   } catch (err) {
+    if (askedAbout !== videoId) return;
+    typingBubble.remove();
+    userBubble.remove();
+    questionEl.value = question;
+    resizeInput();
     setMessage(err.message, true);
   } finally {
     askBtn.disabled = false;
   }
 }
 
+// ---------- startup and tab changes ----------
+
+function resetUi() {
+  clearInterval(pollTimer);
+  indexBtn.hidden = true;
+  askSection.hidden = true;
+  chatEl.textContent = "";
+  questionEl.value = "";
+  resizeInput();
+}
+
+// Runs when the panel opens and whenever the active tab or its URL changes.
 async function init() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  videoId = tab && tab.url ? getVideoId(tab.url) : null;
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  tabId = tab ? tab.id : null;
+  const newId = tab && tab.url ? getVideoId(tab.url) : null;
+  if (newId !== null && newId === videoId) return; // same video: keep what's on screen
+
+  videoId = newId;
+  resetUi();
   if (!videoId) {
-    setMessage("Open a YouTube video, then click the icon again.");
+    setMessage("Open a YouTube video to use VidMentor.");
     return;
   }
   setMessage("Checking…");
-  checkStatus();
+  await checkStatus();
+  await restoreSaved();
 }
 
 indexBtn.addEventListener("click", startIndexing);
 askBtn.addEventListener("click", ask);
+questionEl.addEventListener("input", resizeInput);
+questionEl.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    ask();
+  }
+});
+chrome.tabs.onActivated.addListener(init);
+chrome.tabs.onUpdated.addListener((id, change, tab) => {
+  if (tab.active && change.url) init();
+});
 init();
