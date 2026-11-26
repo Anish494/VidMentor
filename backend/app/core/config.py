@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     google_api_key: str
     chat_model: str
     transcript_languages: list[str] = ["en"]
+    chunk_size : int = 1000
+    chunk_overlap : int = 200
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
