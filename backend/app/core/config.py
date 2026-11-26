@@ -1,0 +1,18 @@
+from pathlib import Path
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# backend/ folder: config.py -> core -> app -> backend
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    google_api_key: str
+    chat_model: str
+
+    model_config = SettingsConfigDict(
+        env_file=BACKEND_DIR / ".env",
+        extra="ignore",
+    )
+
+
+settings = Settings()
