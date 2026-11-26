@@ -65,6 +65,15 @@ class VectorStore:
         found = self._collection.get(where={"video_id": video_id}, limit=1, include=[])
         return len(found["ids"]) > 0
 
+    def get_embedding_model(self, video_id: str) -> str | None:
+        """Which embedding model indexed this video? None if the video isn't indexed."""
+        found = self._collection.get(
+            where={"video_id": video_id}, limit=1, include=["metadatas"]
+        )
+        if not found["ids"]:
+            return None
+        return found["metadatas"][0].get("embedding_model")
+
     def delete_video(self, video_id: str) -> None:
         self._collection.delete(where={"video_id": video_id})
 

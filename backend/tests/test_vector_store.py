@@ -75,3 +75,9 @@ def test_timestamps_survive_a_round_trip(store):
 def test_mismatched_lengths_are_rejected(store):
     with pytest.raises(ValueError):
         store.add_chunks(three_chunks("vidA"), VECTORS[:2], "fake")
+
+def test_get_embedding_model(store):
+    assert store.get_embedding_model("vidA") is None  # not indexed yet
+    store.add_chunks(three_chunks("vidA"), VECTORS, "model-x")
+    assert store.get_embedding_model("vidA") == "model-x"
+    assert store.get_embedding_model("vidB") is None  # a different video
