@@ -8,6 +8,7 @@ from app.services.transcript import extract_video_id
 
 
 def main() -> None:
+    show = "--show" in sys.argv
     if len(sys.argv) < 3:
         print('Usage: python -m scripts.ask_video <url or id> "<question>"')
         return
@@ -32,6 +33,8 @@ def main() -> None:
                 f"  [{source.number}] {format_time(source.start)}-"
                 f"{format_time(source.end)}  {link}"
             )
+            if show:
+                print(f"      {source.text}\n")
 
 
 if __name__ == "__main__":

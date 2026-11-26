@@ -10,6 +10,7 @@ class Source(BaseModel):
     chunk_id: str
     start: float
     end: float
+    text: str
 
 
 def format_time(seconds: float) -> str:
@@ -49,6 +50,12 @@ def parse_citations(answer: str, hits: list[SearchHit]) -> list[Source]:
             seen.add(number)
             hit = hits[number - 1]
             sources.append(
-                Source(number=number, chunk_id=hit.chunk_id, start=hit.start, end=hit.end)
+                Source(
+                    number=number,
+                    chunk_id=hit.chunk_id,
+                    start=hit.start,
+                    end=hit.end,
+                    text=hit.text,
+                )
             )
     return sources
