@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     transcript_languages: list[str] = ["en"]
     chunk_size : int = 1000
     chunk_overlap : int = 200
+    embedding_model: str = "gemini-embedding-001"
+
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
