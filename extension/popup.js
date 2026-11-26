@@ -7,6 +7,7 @@ const askSection = document.getElementById("ask-section");
 const questionEl = document.getElementById("question");
 const askBtn = document.getElementById("ask-btn");
 const chatEl = document.getElementById("chat");
+const clearBtn = document.getElementById("clear-btn");
 
 let videoId = null;
 let tabId = null;
@@ -218,6 +219,7 @@ async function restoreSaved() {
     addAnswerBubble(turn.answer);
   });
   scrollToBottom();
+    updateClearBtn();
 }
 
 // ---------- asking ----------
@@ -237,7 +239,9 @@ async function ask() {
   questionEl.value = "";
   resizeInput();
   askBtn.disabled = true;
+    clearBtn.disabled = true; // don't clear while an answer is on its way
   scrollToBottom(true);
+  
 
   try {
     const history = (await loadHistory(askedAbout)).slice(-3).map((turn) => ({
@@ -269,12 +273,27 @@ async function ask() {
     questionEl.value = question;
     resizeInput();
     setMessage(err.message, true);
-  } finally {
+   } finally {
     askBtn.disabled = false;
+    clearBtn.disabled = false;
+    updateClearBtn();
   }
 }
 
 // ---------- startup and tab changes ----------
+
+
+function updateClearBtn() {
+  clearBtn.hidden = chatEl.children.length === 0;
+}
+
+async function clearChat() {
+  if (!videoId || !confirm("Clear this chat? This can't be undone.")) return;
+  await chrome.storage.local.remove(`chat:${videoId}`);
+  chatEl.textContent = "";
+  updateClearBtn();
+}
+
 
 function resetUi() {
   clearInterval(pollTimer);
@@ -283,6 +302,7 @@ function resetUi() {
   chatEl.textContent = "";
   questionEl.value = "";
   resizeInput();
+    updateClearBtn();
 }
 
 // Runs when the panel opens and whenever the active tab or its URL changes.
@@ -306,6 +326,7 @@ async function init() {
 indexBtn.addEventListener("click", startIndexing);
 askBtn.addEventListener("click", ask);
 questionEl.addEventListener("input", resizeInput);
+clearBtn.addEventListener("click", clearChat);
 questionEl.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
     event.preventDefault();

@@ -117,3 +117,20 @@ footer button {
   cursor: pointer;
 }
 footer button:disabled { opacity: 0.5; cursor: default; }
+
+
+
+.top { display: flex; align-items: center; justify-content: space-between; }
+#clear-btn {
+  margin: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+#clear-btn:hover { background: var(--bot); }
+#clear-btn:disabled { opacity: 0.5; cursor: default; }
