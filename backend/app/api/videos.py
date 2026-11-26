@@ -1,11 +1,12 @@
 from contextlib import contextmanager
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException
 from pydantic import BaseModel, Field
 
 from app.core.errors import InvalidVideoError, TranscriptUnavailableError
+from app.services import jobs
 from app.services.answering import Answer, VideoNotReadyError, answer_question
-from app.services.indexing import IndexResult, index_video
+from app.services.jobs import IndexJob
 from app.services.transcript import extract_video_id
 
 router = APIRouter(prefix="/videos", tags=["videos"])
@@ -33,10 +34,24 @@ def http_errors():
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-@router.post("/index", response_model=IndexResult)
-def index(request: IndexRequest) -> IndexResult:
+@router.post("/index", response_model=IndexJob, status_code=202)
+def index(request: IndexRequest, background_tasks: BackgroundTasks) -> IndexJob:
     with http_errors():
-        return index_video(extract_video_id(request.url), force=request.force)
+        video_id = extract_video_id(request.url)
+    job, created = jobs.start_index_job(video_id)
+    if created:
+        background_tasks.add_task(jobs.run_index_job, video_id, request.force)
+    return job
+
+
+@router.get("/{video_id}/status", response_model=IndexJob)
+def status(video_id: str) -> IndexJob:
+    with http_errors():
+        video_id = extract_video_id(video_id)
+    job = jobs.get_job(video_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="No indexing job for this video.")
+    return job
 
 
 @router.post("/{video_id}/ask", response_model=Answer)
