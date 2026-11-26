@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     chunk_size : int = 1000
     chunk_overlap : int = 200
     embedding_model: str = "gemini-embedding-001"
+    chroma_dir: Path = BACKEND_DIR / "data" / "chroma"
+    collection_name: str = "transcript_chunks"
 
 
     model_config = SettingsConfigDict(
