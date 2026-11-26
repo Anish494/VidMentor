@@ -240,10 +240,14 @@ async function ask() {
   scrollToBottom(true);
 
   try {
+    const history = (await loadHistory(askedAbout)).slice(-3).map((turn) => ({
+      question: turn.question,
+      answer: turn.answer.text.slice(0, 1500),
+    }));
     const { status, data } = await api(`/videos/${askedAbout}/ask`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question }),
+      body: JSON.stringify({ question, history }),
     });
     if (askedAbout !== videoId) return; // you switched videos meanwhile
     typingBubble.remove();
